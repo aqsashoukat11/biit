@@ -8,39 +8,71 @@ on:
 
   workflow_dispatch:
 
+env:
+  AWS_REGION: ap-southeast-2
+  AWS_ACCOUNT_ID: "755998388142"
+  ECR_REPOSITORY: node-app
+  IMAGE_TAG: latest
+
 jobs:
   build-and-push:
+    name: Build and Push to ECR
     runs-on: ubuntu-latest
 
     steps:
+      # Step 1: Checkout Repository
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      # Step 2: Configure AWS Credentials
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ap-southeast-2
+          aws-region: ${{ env.AWS_REGION }}
 
+      # Step 3: Verify AWS Account
       - name: Verify AWS Account
         run: |
           aws sts get-caller-identity
 
+      # Step 4: Login to Amazon ECR
       - name: Login to Amazon ECR
+        id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
+      # Step 5: Build Docker Image
       - name: Build Docker Image
         run: |
-          docker build -t pseb-images:latest .
+          docker build \
+            -t $ECR_REPOSITORY:$IMAGE_TAG .
 
+      # Step 6: Tag Docker Image
       - name: Tag Docker Image
         run: |
-          docker tag pseb-images:latest \
-          755998388142.dkr.ecr.ap-southeast-2.amazonaws.com/pseb-images:latest
+          docker tag \
+            $ECR_REPOSITORY:$IMAGE_TAG \
+            $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$IMAGE_TAG
 
-      - name: Push Docker Image
+      # Step 7: Push Docker Image to ECR
+      - name: Push Docker Image to ECR
         run: |
           docker push \
-          755998388142.dkr.ecr.ap-southeast-2.amazonaws.com/pseb-images:latest
-    
+            $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$IMAGE_TAG
+
+      # Step 8: Confirm Uploaded Image
+      - name: Verify ECR Image
+        run: |
+          aws ecr describe-images \
+            --repository-name $ECR_REPOSITORY \
+            --region $AWS_REGION \
+            --query 'imageDetails[*].[imageTags,imageDigest]' \
+            --output table
+
+      # Step 9: Deployment Summary
+      - name: Deployment Summary
+        run: |
+          echo "Docker image successfully pushed to ECR."
+          echo "Repository: $ECR_REPOSITORY"
+          echo "Image: $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:$IMAGE_TAG"
