@@ -1,39 +1,46 @@
-name: Build and Deploy NodeJS App on AWS
+
+name: Build and Push Docker Image to AWS ECR
+
 on:
   push:
     branches:
-    - main
-  
+      - main
+
+  workflow_dispatch:
+
 jobs:
-  Build-App:
+  build-and-push:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v5    
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
-      - name: Build the Docker Image
-        run: |
-         docker build . --tag 755998388142.dkr.ecr.ap-southeast-2.amazonaws.com/pseb-images:latest
-         
       - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v2
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.Access_key_ID}}
-          aws-secret-access-key: ${{ secrets.Secret_access_key }}
-          aws-region: ap-southeast-2 
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-southeast-2
 
-      - name: Login to Amazon Elastic Container Registry
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v1
-
-      - name: Push the Image to AWS ECR
+      - name: Verify AWS Account
         run: |
-            docker push 550670296225.dkr.ecr.ap-southeast-2.amazonaws.com/pseb-images:latest
+          aws sts get-caller-identity
 
-      - name: Revisions on ECS with Updated Docker Images
-        uses: aws-actions/amazon-ecs-deploy-task-definition@v1
-        with:
-          task-definition: ecs-task.json
-          service: node-app-srv-1
-          cluster: node-app-dev
-          wait-for-service-stability: true        
+      - name: Login to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build Docker Image
+        run: |
+          docker build -t pseb-images:latest .
+
+      - name: Tag Docker Image
+        run: |
+          docker tag pseb-images:latest \
+          755998388142.dkr.ecr.ap-southeast-2.amazonaws.com/pseb-images:latest
+
+      - name: Push Docker Image
+        run: |
+          docker push \
+          755998388142.dkr.ecr.ap-southeast-2.amazonaws.com/pseb-images:latest
+    
